@@ -94,11 +94,11 @@ class SearchWindow(tk.Toplevel):
         self.count = ttk.Label(left, text="[*] open a file: NAME.v (rebuildable) or _rtl.v / _sim.v (text)",
                                style="Status.TLabel")
         self.count.pack(anchor="w")
-        cols = ("kind", "block", "alm", "key", "value")
+        cols = ("kind", "block", "alm", "key", "value", "logic")
         self.tree = ttk.Treeview(left, columns=cols, show="headings", selectmode="extended")
-        for c, w in zip(cols, (60, 150, 50, 170, 330)):
+        for c, w in zip(cols, (50, 110, 36, 120, 150, 330)):
             self.tree.heading(c, text=c.upper())
-            self.tree.column(c, width=w, stretch=c == "value")
+            self.tree.column(c, width=w, stretch=c in ("value", "logic"))
         sb = ttk.Scrollbar(left, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side="left", fill="both", expand=True)
@@ -118,7 +118,7 @@ class SearchWindow(tk.Toplevel):
         ttk.Label(row, text="levels", style="PanelDim.TLabel").pack(side="left")
         tk.Spinbox(row, from_=1, to=50, width=3, textvariable=self.depth, bg="#000000", fg=WHITE,
                    buttonbackground=PANEL, font=MONO, insertbackground=GREEN).pack(side="left", padx=4)
-        tk.Checkbutton(right, text="follow clocks / enables / clears (they reach almost everything)",
+        tk.Checkbutton(right, text="follow clocks / enables / clears",
                        variable=self.shared, bg=PANEL, fg=GREEN, selectcolor="#000000", activebackground=PANEL,
                        font=("Consolas", 9), bd=0, highlightthickness=0).pack(anchor="w", pady=(0, 4))
         row2 = ttk.Frame(right, style="Panel.TFrame")
@@ -136,6 +136,14 @@ class SearchWindow(tk.Toplevel):
         self.rel.pack(fill="both", expand=True)
         self.rel.bind("<Double-1>", lambda _: self._open_rel())
         ttk.Label(right, text="double-click an element: list its parameters", style="PanelDim.TLabel").pack(anchor="w")
+        ttk.Label(right, text="┌─[ LOGIC ] LUT_MASK: hex / boolean / plain", style="PanelDim.TLabel").pack(anchor="w", pady=(6, 0))
+        self.logic_txt = tk.Text(right, height=13, wrap="word", font=("Consolas", 9), bg="#000000", fg=GREEN, bd=0,
+                                 highlightthickness=1, highlightbackground=EDGE, padx=6, pady=4)
+        self.logic_txt.tag_configure("h", foreground=CYAN)
+        self.logic_txt.tag_configure("x", foreground=WHITE)
+        self.logic_txt.tag_configure("d", foreground=DIM)
+        self.logic_txt.pack(fill="both", expand=False)
+        self.logic_txt.configure(state="disabled")
         pw.add(right, minsize=380)
 
         # actions
@@ -224,16 +232,38 @@ class SearchWindow(tk.Toplevel):
         self.tree.delete(*self.tree.get_children())
         for i, h in enumerate(self.hits[:SHOW_MAX]):
             self.tree.insert("", "end", iid=str(i), values=self._row(h))
+        self._fill_token = getattr(self, "_fill_token", 0) + 1
+        self.after(10, self._fill_logic, self._fill_token, 0)
         more = f" (showing first {SHOW_MAX:,})" if len(self.hits) > SHOW_MAX else ""
         blocks = len({h.inst for h in self.hits if h.inst})
         self.count.configure(text=f"[+] {label}" + (f" in {blocks:,} blocks" if blocks else "") + more)
 
-    def _row(self, h):
+    def _row(self, h, logic=""):
         alm = ""
         if self.doc.kind == "site" and h.inst:
             e = self.doc.element_of(h)
             alm = e.split("#b")[1] if e and "#b" in e else ""
-        return (h.kind, h.inst, alm, h.key, h.value)
+        return (h.kind, h.inst, alm, h.key, h.value, logic)
+
+    def _logic_of(self, h):
+        if self.doc.kind != "site" or h.kind != "param" or not h.key.startswith("LUT_MASK__"):
+            return None
+        try:
+            return self.doc.logic(h)
+        except Exception as e:      # never break the list on an odd value
+            return {"note": f"not decoded: {e}"}
+
+    def _fill_logic(self, token, start, chunk=25):
+        """Fill the LOGIC column a few rows at a time so the window stays responsive."""
+        if token != self._fill_token or not self.doc:
+            return
+        end = min(start + chunk, len(self.hits), SHOW_MAX)
+        for i in range(start, end):
+            r = self._logic_of(self.hits[i])
+            if r and self.tree.exists(str(i)):
+                self.tree.set(str(i), "logic", search.logic_short(r))
+        if end < min(len(self.hits), SHOW_MAX):
+            self.after(1, self._fill_logic, token, end)
 
     def _selected(self):
         return [self.hits[int(i)] for i in self.tree.selection()]
@@ -242,7 +272,8 @@ class SearchWindow(tk.Toplevel):
         for i in self.tree.selection():
             h = self.hits[int(i)]
             if h in hits:
-                self.tree.item(i, values=self._row(h))
+                self.tree.item(i, values=self._row(h, search.logic_short(self._logic_of(h))))
+        self._on_select()
 
     # ------------------------------------------------------------------ edit
     def _edit(self):
@@ -364,6 +395,33 @@ class SearchWindow(tk.Toplevel):
             e = self.doc.element_of(sel[0])
             if e:
                 self._set_elem(e)
+            self._show_logic(self._logic_of(sel[0]) or (self.doc.logic(e) if e and self.doc.kind == "site" else None))
+
+    def _show_logic(self, r):
+        t = self.logic_txt
+        t.configure(state="normal")
+        t.delete("1.0", "end")
+        if not r:
+            t.insert("end", "select a LUT_MASK__n hit (or an ALM element LAB_x_y#bN) to see its logic.", "d")
+        else:
+            t.insert("end", f"ALM {r.get('alm', '')}  hex ", "h")
+            t.insert("end", f"{r.get('hex', '')}\n", "x")
+            t.insert("end", f"modo  TMODE={r.get('tmode', '')}  BMODE={r.get('bmode', '')}"
+                            + ("  (sommatore)" if r.get("arith") else "") + "\n", "d")
+            if "note" in r:
+                t.insert("end", r["note"] + "\n", "x")
+            for o in r.get("outputs", []):
+                t.insert("end", f"\nuscita {o['name']}\n", "h")
+                t.insert("end", f"  = {o['expr']}\n", "x")
+                t.insert("end", f"  {o['text']}\n")
+            if r.get("inputs"):
+                t.insert("end", "\ningressi\n", "h")
+                for pin, w in r["inputs"].items():
+                    d = self.doc.driver.get(w) if self.doc.kind == "site" else None
+                    t.insert("end", f"  {pin:<3} <- {w}" + (f"  (da {d[2]})" if d else "") + "\n")
+            t.insert("end", "\nPin non collegati valgono 1, come nel modello di simulazione. "
+                            "Le funzioni sono quelle delle uscite combinatorie, prima dei flip-flop.", "d")
+        t.configure(state="disabled")
 
     def _set_elem(self, e):
         self.elem = e

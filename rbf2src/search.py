@@ -12,6 +12,8 @@ Two kinds of file:
     - save() writes the file in exactly the format convert.py emits, keeps a .bak copy and checks that
       the result still rebuilds (sitev.parse against the sidecar). Wires and port connections can not be
       edited or deleted: that would need re-routing, which the rebuild refuses.
+    - LUT_MASK__n values decoded to readable logic: the boolean expression of each ALM output over its
+      real input pins (unconnected pins = 1, as in the simulation model) and a plain description
   LAB / MLAB blocks are traced per ALM: port X_bN and parameter NAME__N belong to ALM N ("INST#bN").
   Ports without _bN on a LAB (clocks, enables, clears) are shared by all its ALMs.
 
@@ -21,7 +23,7 @@ Two kinds of file:
       on the right hand side). Edits here do not go into REBUILD RBF (that reads NAME.v only).
 
 Command line:
-  python search.py FILE QUERY [--regex] [--case] [--up N] [--down N]
+  python search.py FILE QUERY [--regex] [--case] [--logic] [--up N] [--down N]
 """
 import json, re, shutil, sys
 from collections import deque
@@ -29,6 +31,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "netlist"))
 import sitev  # noqa: E402
+import alm as almm  # noqa: E402
+from rtlv import sop  # noqa: E402
 
 ALM_TYPES = ("LAB", "MLAB")
 ALM_PORT = re.compile(r"_b(\d+)$")
@@ -363,6 +367,20 @@ class SiteNetlist:
                     q.append((y, d + 1))
         return None
 
+    def logic(self, hit_or_elem):
+        """alm_logic() for a LUT_MASK hit or an 'INST#bN' element, else None."""
+        if isinstance(hit_or_elem, Hit):
+            if hit_or_elem.kind != "param":
+                return None
+            m = re.fullmatch(r"LUT_MASK__(\d)", hit_or_elem.key)
+            inst, a = hit_or_elem.inst, m and int(m.group(1))
+        else:
+            inst, _, b = hit_or_elem.partition("#b")
+            a = int(b) if b.isdigit() else None
+        if a is None or inst not in self.insts:
+            return None
+        return alm_logic(self.insts[inst], a)
+
     def describe(self, e):
         inst = self.insts.get(e.split("#")[0])
         alm = ALM_PORT.search(e.replace("#", "_")) if "#b" in e else None
@@ -371,6 +389,119 @@ class SiteNetlist:
             params = {k: v for k, v in inst.params.items()
                       if not alm or ALM_PARAM.search(k) is None or ALM_PARAM.search(k).group(1) == alm.group(1)}
         return {"element": e, "type": inst.type if inst else "?", "params": params}
+
+
+# ============================================================================ LUT_MASK -> readable logic
+
+PIN_NAMES = {"TF": "TF (feedback FF alto)", "BF": "BF (feedback FF basso)"}
+
+
+def tt_info(tt, names):
+    """Truth table over names -> plain description (Italian)."""
+    n = len(names)
+    size = 1 << n
+    full = (1 << size) - 1
+    ones = bin(tt & full).count("1")
+    if tt & full == 0:
+        return "sempre 0 (costante)"
+    if tt & full == full:
+        return "sempre 1 (costante)"
+    if n == 1:
+        return f"copia di {names[0]}" if tt & full == 0b10 else f"NOT {names[0]} (invertitore)"
+    if ones == 1:
+        j = (tt & full).bit_length() - 1
+        if j == size - 1:
+            return "AND di " + ", ".join(names)
+        return "vera solo quando " + ", ".join(f"{x}={j >> i & 1}" for i, x in enumerate(names))
+    if ones == size - 1:
+        j = ((~tt) & full).bit_length() - 1
+        if j == 0:
+            return "OR di " + ", ".join(names)
+        if j == size - 1:
+            return "NAND di " + ", ".join(names)
+        return "falsa solo quando " + ", ".join(f"{x}={j >> i & 1}" for i, x in enumerate(names))
+    par = sum(1 << j for j in range(size) if bin(j).count("1") % 2)
+    if tt & full == par:
+        return "XOR di " + ", ".join(names) + " (parità)"
+    if tt & full == full ^ par:
+        return "XNOR di " + ", ".join(names) + " (uguaglianza)"
+    if n == 3:   # 2:1 multiplexer: s ? a : b
+        for si in range(3):
+            o = [i for i in range(3) if i != si]
+            for ai, bi in (o, o[::-1]):
+                if all(((tt >> j) & 1) == ((j >> ai) & 1 if (j >> si) & 1 else (j >> bi) & 1) for j in range(8)):
+                    return f"multiplexer: se {names[si]}=1 allora {names[ai]}, altrimenti {names[bi]}"
+    return f"funzione di {n} ingressi, vera in {ones} casi su {size}"
+
+
+def _reduce(f, names):
+    """Evaluate f over all combinations, drop inputs that do not matter -> (tt, names)."""
+    n = len(names)
+    tt = 0
+    for j in range(1 << n):
+        if f({x: (j >> i) & 1 for i, x in enumerate(names)}):
+            tt |= 1 << j
+    keep = [i for i in range(n) if any(((tt >> j) & 1) != ((tt >> (j ^ (1 << i))) & 1) for j in range(1 << n))]
+    if len(keep) == n:
+        return tt, names
+    tt2 = 0
+    for j2 in range(1 << len(keep)):
+        j = sum(((j2 >> k) & 1) << i for k, i in enumerate(keep))
+        tt2 |= ((tt >> j) & 1) << j2
+    return tt2, [names[i] for i in keep]
+
+
+def alm_logic(inst, a):
+    """Readable logic of ALM a of a LAB/MLAB Inst: mode, and per output half the expression over its real
+    inputs (pins with no wire are taken as 1, like the simulation model), plain description, input wires."""
+    p = inst.params
+    if inst.type not in ALM_TYPES or f"LUT_MASK__{a}" not in p:
+        return None
+    raw = p[f"LUT_MASK__{a}"]
+    tm, bm = p.get(f"TMODE__{a}", "D_E"), p.get(f"BMODE__{a}", "C_E")
+    res = {"alm": a, "hex": raw, "tmode": tm, "bmode": bm, "outputs": [], "inputs": {}}
+    if tm == "RAM":
+        res["note"] = "MLAB usata come RAM: LUT_MASK è il contenuto della memoria, non una funzione logica"
+        return res
+    try:
+        m = almm.lab_mask(int(raw.replace(".", ""), 16), inst.type)
+    except ValueError:
+        res["note"] = "valore non esadecimale"
+        return res
+    wires = {port: w for port, w in inst.ports}
+    arith = p.get(f"ARITH_SEL__{a}", "LUT") == "ADDER"
+    res["arith"] = arith
+    for half in (0, 1):
+        cand = ["A", "B", "C", "D", "E0", "F0", "E1", "F1", "TF", "BF"]   # unused ones are dropped by _reduce
+        free = [x for x in cand if x in ("TF", "BF") or f"{x}_b{a}" in wires]
+        const = {x: 1 for x in cand if x not in free}
+        label = "alta (comb0)" if half == 0 else "bassa (comb1)"
+        if arith:
+            for k, nm in ((0, "operando u"), (1, "operando v")):
+                f = lambda v, k=k: almm.adder_inputs(m, tm, bm, half, {**const, **v})[k]
+                tt, names = _reduce(f, free)
+                res["outputs"].append({"name": f"{label} {nm}", "expr": sop(tt, names) if names else str(tt & 1),
+                                       "text": tt_info(tt, names) if names else f"costante {tt & 1}"})
+            res["outputs"].append({"name": f"{label} somma", "expr": "u ^ v ^ carry_in",
+                                   "text": "sommatore: somma = u XOR v XOR riporto, riporto verso l'ALM successiva"})
+        else:
+            f = lambda v: almm.comb(m, tm, bm, half, {**const, **v})
+            tt, names = _reduce(f, free)
+            res["outputs"].append({"name": label, "expr": sop(tt, names) if names else str(tt & 1),
+                                   "text": tt_info(tt, names) if names else f"costante {tt & 1}"})
+        for x in names if not arith else free:
+            res["inputs"][x] = wires.get(f"{x}_b{a}", PIN_NAMES.get(x, ""))
+    return res
+
+
+def logic_short(res):
+    """One-line summary for a results column."""
+    if not res:
+        return ""
+    if "note" in res:
+        return res["note"].split(":")[0]
+    return "  |  ".join(f"{o['name'].split()[0]}: {o['expr']}" for o in res["outputs"] if "somma" not in o["name"]) \
+        if not res.get("arith") else "sommatore"
 
 
 # ============================================================================ any text file (_rtl.v, _sim.v, ...)
@@ -550,6 +681,9 @@ def main(argv):
     print(f"{len(hits)} hits in {f.path.name} ({f.kind})")
     for h in hits[:200]:
         print(f"  [{h.kind}] {h.inst} {h.key} {h.value}")
+        r = f.logic(h) if "--logic" in flags and f.kind == "site" else None
+        for o in (r or {}).get("outputs", []):
+            print(f"      {o['name']} = {o['expr']}   ({o['text']})")
     if hits and ("--up" in flags or "--down" in flags):
         e = f.element_of(hits[0])
         for d, n in (("up", opt("--up", 0)), ("down", opt("--down", 0))):

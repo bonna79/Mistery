@@ -84,12 +84,14 @@ type, parameter name, parameter value or wire; plain text or regex). From the hi
   **CLEAR BLOCK** (every parameter of a block), **REPLACE IN HITS**, **DELETE ALL HITS**
 - **▲ PARENTS / ▼ CHILDREN**: the chain of blocks that drive / are driven by the selection, level by level with
   counts (LAB/MLAB traced per ALM: `LAB_x_y#bN`, parameter `NAME__N` belongs to ALM *N*)
+- **LOGIC**: every `LUT_MASK__n` is shown as hex, as a boolean expression of the ALM's real inputs (`A..F`) and
+  in plain words (constant, copy/NOT, AND/OR/XOR, multiplexer...), with the wire and block feeding each input
 - **IS CHILD OF**: is the selection driven (directly or through other blocks) by a given block, and by which path
 - **SAVE** keeps `core.v.bak` and checks the edited file still rebuilds; wires and connections can't be changed
   (that needs re-routing). `_rtl.v` / `_sim.v` open in text mode (line search/edit, dependencies from
   `assign` and `<=`), but REBUILD RBF only reads `core.v`.
 
-Command line: `python rbf2src/search.py out/core.v LUT_MASK__3 --up 3 --down 3`
+Command line: `python rbf2src/search.py out/core.v LUT_MASK__3 --logic --up 3 --down 3`
 
 **3. Rebuild.** Press **REBUILD RBF**, pick the edited `core.v`, choose where to save the new RBF.
 Command line: `mistery-convert.exe --rebuild out\core.v core_mod.rbf`
