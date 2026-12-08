@@ -91,6 +91,8 @@ type, parameter name, parameter value or wire; plain text or regex). From the hi
   (that needs re-routing). `_rtl.v` / `_sim.v` open in text mode (line search/edit, dependencies from
   `assign` and `<=`), but REBUILD RBF only reads `core.v`.
 
+<p align="center"><img src="assets/screenshot-search-logic.png" width="760" alt="SEARCH / EDIT window"></p>
+
 Command line: `python rbf2src/search.py out/core.v LUT_MASK__3 --logic --up 3 --down 3`
 
 **3. Rebuild.** Press **REBUILD RBF**, pick the edited `core.v`, choose where to save the new RBF.
