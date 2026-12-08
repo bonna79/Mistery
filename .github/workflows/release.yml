@@ -1,13 +1,18 @@
 # Builds Mistery for Linux, macOS (Apple Silicon) and Windows and publishes a GitHub release.
 # Runs when a release is published on GitHub (Releases > Draft a new release > tag v1.2 > Publish): the
-# packages are added to that release. Can also be run by hand from the Actions tab (then it only builds,
-# and the packages are under the run's Artifacts).
+# packages are added to that release. Can also be run by hand from the Actions tab (Run workflow): with a
+# tag (e.g. v1.2) the packages go to that existing release, without one they only appear as run Artifacts.
 name: release
 
 on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to attach the packages to (e.g. v1.2); empty = only build"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -30,7 +35,7 @@ jobs:
           path: rbf2src/release/*.tar.gz
 
   macos:
-    runs-on: macos-14              # Apple Silicon
+    runs-on: macos-latest          # Apple Silicon
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -74,7 +79,7 @@ jobs:
           path: rbf2src/release/*.zip
 
   release:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.event_name == 'release' || inputs.tag != ''
     needs: [linux, macos, windows]
     runs-on: ubuntu-latest
     steps:
@@ -87,4 +92,5 @@ jobs:
         run: python3 rbf2src/packaging/make_source_dist.py && mv rbf2src/release/Mistery-src-*.zip dist/
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
           files: dist/*
