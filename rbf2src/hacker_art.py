@@ -1,7 +1,10 @@
 """Top-right artwork for the Mistery GUI: a pixel-art hacker in shades and a long coat, drawn with
 half-block characters (two pixels per text cell), standing in animated falling-code rain."""
-import random
+import random, sys
 import tkinter as tk
+
+# monospace font that exists on each system (Consolas is Windows only)
+FONT = "Consolas" if sys.platform == "win32" else "Menlo" if sys.platform == "darwin" else "DejaVu Sans Mono"
 
 # Pixel map, 28 wide x 36 high ('.' = transparent: code rain shows through).
 #   k hair  K hair highlight  s skin  d skin shadow  f frame  g lens  G lens reflection  W glint
@@ -65,7 +68,7 @@ class HackerArt(tk.Canvas):
         rnd = self.rnd = random.Random(7)
         self.cols = [{"y": rnd.uniform(-self.nrows, self.nrows), "v": rnd.uniform(0.2, 0.6),
                       "g": [rnd.choice(GLYPHS) for _ in range(self.nrows)]} for _ in range(self.ncols)]
-        font = ("Consolas", -int(cell * 0.9), "bold")
+        font = (FONT, -int(cell * 0.9), "bold")
         self.items = [[self.create_text(x * cell + cell / 2, y * cell + cell / 2, text="", fill=bg, font=font)
                        for y in range(self.nrows)] for x in range(self.ncols)]
         for y, row in enumerate(PIXELS):                          # figure on top of the rain

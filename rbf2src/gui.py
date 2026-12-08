@@ -13,14 +13,16 @@ import convert  # noqa: E402
 import search_gui  # noqa: E402
 from hacker_art import HackerArt  # noqa: E402
 
+# monospace font that exists on each system (Consolas is Windows only)
+FONT = "Consolas" if sys.platform == "win32" else "Menlo" if sys.platform == "darwin" else "DejaVu Sans Mono"
 TITLE = "Mistery"
 VERSION = "v1.2"
 
 # scene palette
 BG, PANEL, EDGE = "#030603", "#07100a", "#1d4d1d"
 GREEN, CYAN, MAGENTA, DIM, WHITE = "#39ff14", "#00dcff", "#ff00aa", "#2f8f2f", "#d8ffd0"
-MONO = ("Consolas", 10)
-MONO_B = ("Consolas", 10, "bold")
+MONO = (FONT, 10)
+MONO_B = (FONT, 10, "bold")
 
 BANNER = [
     "███╗   ███╗██╗███████╗████████╗███████╗██████╗ ██╗   ██╗",
@@ -54,7 +56,11 @@ class App(tk.Tk):
         self.minsize(1100, 800)
         self.geometry("1180x880")
         try:
-            self.iconbitmap(str(resource("mistery.ico")))
+            if sys.platform == "win32":
+                self.iconbitmap(str(resource("mistery.ico")))
+            else:
+                self._icon = tk.PhotoImage(file=str(resource("mistery.png")))
+                self.iconphoto(True, self._icon)
         except Exception:
             pass
         self.rbf = tk.StringVar()
@@ -86,7 +92,7 @@ class App(tk.Tk):
         s.map("TButton", background=[("active", "#0d2a0d"), ("disabled", BG)],
               foreground=[("active", CYAN), ("disabled", DIM)], bordercolor=[("disabled", EDGE)])
         s.configure("Go.TButton", foreground=BG, background=GREEN, bordercolor=GREEN, lightcolor=GREEN,
-                    darkcolor=GREEN, font=("Consolas", 11, "bold"), padding=(18, 6))
+                    darkcolor=GREEN, font=(FONT, 11, "bold"), padding=(18, 6))
         s.map("Go.TButton", background=[("active", CYAN), ("disabled", EDGE)], foreground=[("disabled", BG)])
         s.configure("TCheckbutton", background=PANEL, foreground=GREEN, font=MONO_B, indicatorcolor="#000000",
                     indicatorbackground="#000000")
@@ -101,7 +107,7 @@ class App(tk.Tk):
         f.columnconfigure(1, weight=1)
 
         ban = tk.Text(f, height=len(BANNER), width=len(BANNER[0]), bg=BG, fg=GREEN, bd=0, highlightthickness=0,
-                      font=("Consolas", 9, "bold"), cursor="arrow")
+                      font=(FONT, 9, "bold"), cursor="arrow")
         for i, (line, col) in enumerate(zip(BANNER, BANNER_COLOURS)):
             ban.tag_configure(f"l{i}", foreground=col)
             ban.insert("end", line + ("\n" if i < len(BANNER) - 1 else ""), f"l{i}")
@@ -149,7 +155,7 @@ class App(tk.Tk):
                                 style="Status.TLabel")
         self.status.grid(row=7, column=0, columnspan=4, sticky="w", pady=(10, 4))
 
-        self.log = tk.Text(f, height=12, wrap="word", state="disabled", font=("Consolas", 9), bg="#000000", fg=GREEN,
+        self.log = tk.Text(f, height=12, wrap="word", state="disabled", font=(FONT, 9), bg="#000000", fg=GREEN,
                            insertbackground=GREEN, bd=0, highlightthickness=1, highlightbackground=EDGE,
                            highlightcolor=EDGE, padx=8, pady=6)
         self.log.tag_configure("ok", foreground=CYAN)

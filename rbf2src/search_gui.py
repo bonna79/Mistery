@@ -16,17 +16,19 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import search  # noqa: E402
 
+# monospace font that exists on each system (Consolas is Windows only)
+FONT = "Consolas" if sys.platform == "win32" else "Menlo" if sys.platform == "darwin" else "DejaVu Sans Mono"
 BG, PANEL, EDGE = "#030603", "#07100a", "#1d4d1d"
 GREEN, CYAN, MAGENTA, DIM, WHITE = "#39ff14", "#00dcff", "#ff00aa", "#2f8f2f", "#d8ffd0"
-MONO = ("Consolas", 10)
-MONO_B = ("Consolas", 10, "bold")
+MONO = (FONT, 10)
+MONO_B = (FONT, 10, "bold")
 SHOW_MAX = 5000
 FIELDS = (("inst", "BLOCK"), ("type", "TYPE"), ("param", "PARAM"), ("value", "VALUE"), ("wire", "WIRE"))
 
 
 def style(root):
     s = ttk.Style(root)
-    s.configure("Treeview", background="#000000", fieldbackground="#000000", foreground=GREEN, font=("Consolas", 9),
+    s.configure("Treeview", background="#000000", fieldbackground="#000000", foreground=GREEN, font=(FONT, 9),
                 bordercolor=EDGE, rowheight=18)
     s.map("Treeview", background=[("selected", "#0d3a0d")], foreground=[("selected", CYAN)])
     s.configure("Treeview.Heading", background=PANEL, foreground=CYAN, font=MONO_B, bordercolor=EDGE)
@@ -120,7 +122,7 @@ class SearchWindow(tk.Toplevel):
                    buttonbackground=PANEL, font=MONO, insertbackground=GREEN).pack(side="left", padx=4)
         tk.Checkbutton(right, text="follow clocks / enables / clears",
                        variable=self.shared, bg=PANEL, fg=GREEN, selectcolor="#000000", activebackground=PANEL,
-                       font=("Consolas", 9), bd=0, highlightthickness=0).pack(anchor="w", pady=(0, 4))
+                       font=(FONT, 9), bd=0, highlightthickness=0).pack(anchor="w", pady=(0, 4))
         row2 = ttk.Frame(right, style="Panel.TFrame")
         row2.pack(fill="x", pady=(0, 4))
         ttk.Label(row2, text="IS CHILD OF", style="Panel.TLabel").pack(side="left")
@@ -137,7 +139,7 @@ class SearchWindow(tk.Toplevel):
         self.rel.bind("<Double-1>", lambda _: self._open_rel())
         ttk.Label(right, text="double-click an element: list its parameters", style="PanelDim.TLabel").pack(anchor="w")
         ttk.Label(right, text="┌─[ LOGIC ] LUT_MASK: hex / boolean / plain", style="PanelDim.TLabel").pack(anchor="w", pady=(6, 0))
-        self.logic_txt = tk.Text(right, height=13, wrap="word", font=("Consolas", 9), bg="#000000", fg=GREEN, bd=0,
+        self.logic_txt = tk.Text(right, height=13, wrap="word", font=(FONT, 9), bg="#000000", fg=GREEN, bd=0,
                                  highlightthickness=1, highlightbackground=EDGE, padx=6, pady=4)
         self.logic_txt.tag_configure("h", foreground=CYAN)
         self.logic_txt.tag_configure("x", foreground=WHITE)
@@ -186,13 +188,25 @@ class SearchWindow(tk.Toplevel):
         self._say(f"[>] reading {Path(p).name} ...")
         self.configure(cursor="watch")
 
-        def work():
+        box = {}
+
+        def work():     # no Tk calls in the thread (Tk is not thread safe, macOS least of all)
             try:
-                doc = search.open_file(p)
-                self.after(0, lambda: self._loaded(doc))
+                box["doc"] = search.open_file(p)
             except Exception as e:
-                self.after(0, lambda: (self.configure(cursor=""), self._say(f"[!] {e}", False)))
-        threading.Thread(target=work, daemon=True).start()
+                box["err"] = str(e)
+
+        def poll():
+            if t.is_alive():
+                self.after(50, poll)
+            elif "doc" in box:
+                self._loaded(box["doc"])
+            else:
+                self.configure(cursor="")
+                self._say(f"[!] {box.get('err', 'could not read the file')}", False)
+        t = threading.Thread(target=work, daemon=True)
+        t.start()
+        self.after(50, poll)
 
     def _loaded(self, doc):
         self.configure(cursor="")

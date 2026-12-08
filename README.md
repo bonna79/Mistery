@@ -110,6 +110,9 @@ the end of the file for the matching Intel IP (PLL, HPS interface), compile, the
 
 ## `> build from source`
 
+macOS / Linux / Windows step by step: see [`INSTALL.txt`](INSTALL.txt). Short version: `bash build.sh`
+(macOS/Linux) or `build-windows.bat` (Windows); `bash rbf2src/packaging/build_mac.sh` makes `Mistery.app`.
+
 ```bash
 # 1. the bitstream engine (MSYS2 UCRT64 shell)
 cmake -G Ninja -S . -B build-win -DCMAKE_BUILD_TYPE=Release
