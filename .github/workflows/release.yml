@@ -1,0 +1,91 @@
+# Builds Mistery for Linux, macOS (Apple Silicon) and Windows and publishes a GitHub release.
+# Runs when a tag v* is pushed (git tag v1.2 && git push origin v1.2), or by hand from the Actions tab
+# (then it only builds, and the packages are under the run's Artifacts).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04          # older glibc (2.35): the binaries run on more distributions
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build liblzma-dev python3-tk python3-venv
+      - name: Build
+        run: |
+          python3 -m venv build/venv
+          build/venv/bin/pip install pyinstaller
+          build/venv/bin/python rbf2src/packaging/build_app.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: rbf2src/release/*.tar.gz
+
+  macos:
+    runs-on: macos-14              # Apple Silicon
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: bash rbf2src/packaging/build_mac.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: rbf2src/release/*.zip
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: UCRT64
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-xz mingw-w64-ucrt-x86_64-python
+      - name: Build engine
+        shell: msys2 {0}
+        run: |
+          cmake -G Ninja -S . -B build-win -DCMAKE_BUILD_TYPE=Release
+          ninja -C build-win
+          mkdir -p rbf2src/build/tables
+          build-win/mistral-cv/mistral-cv.exe p2p 5CSEBA6U23I7 > rbf2src/build/tables/p2p.txt
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build app
+        shell: pwsh
+        run: |
+          python -m pip install pyinstaller
+          python rbf2src/packaging/build_exe.py --dlls "${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin"
+          $v = (Select-String -Path rbf2src/gui.py -Pattern '^VERSION = "(.+)"').Matches[0].Groups[1].Value
+          Compress-Archive -Path rbf2src/release/Mistery -DestinationPath "rbf2src/release/Mistery-windows-x64-$v.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: rbf2src/release/*.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [linux, macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Source package
+        run: python3 rbf2src/packaging/make_source_dist.py && mv rbf2src/release/Mistery-src-*.zip dist/
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Mistery ${{ github.ref_name }}
+          body_path: .github/RELEASE_NOTES.md
+          files: dist/*
