@@ -14,5 +14,5 @@ gexe = EXE(PYZ(gui.pure), gui.scripts, [], exclude_binaries=True, name="Mistery"
 cexe = EXE(PYZ(cli.pure), cli.scripts, [], exclude_binaries=True, name="mistery-convert", console=True)
 coll = COLLECT(gexe, gui.binaries, gui.datas, cexe, cli.binaries, cli.datas, name="Mistery")
 if sys.platform == "darwin":
-    app = BUNDLE(coll, name="Mistery.app", icon=None, bundle_identifier="local.mistery.rbf2src",
+    app = BUNDLE(coll, name="Mistery.app", icon=str(R / "packaging" / "mistery.icns"), bundle_identifier="local.mistery.rbf2src",
                  info_plist={"NSHighResolutionCapable": True, "CFBundleShortVersionString": "1.2"})
