@@ -77,6 +77,20 @@ Command line: `mistery-convert.exe core.rbf out\` or `mistery-convert.exe cores\
 Use `core_rtl.v` and `core_sim.v` to understand what a block does before you touch it, and simulate your
 change first.
 
+**Search / edit.** Press **SEARCH / EDIT**, open `core.v` and type what you are looking for (block name,
+type, parameter name, parameter value or wire; plain text or regex). From the hits you can:
+
+- **EDIT** a parameter value, **DELETE** parameters (the setting goes back to the bitstream default),
+  **CLEAR BLOCK** (every parameter of a block), **REPLACE IN HITS**, **DELETE ALL HITS**
+- **▲ PARENTS / ▼ CHILDREN**: the chain of blocks that drive / are driven by the selection, level by level with
+  counts (LAB/MLAB traced per ALM: `LAB_x_y#bN`, parameter `NAME__N` belongs to ALM *N*)
+- **IS CHILD OF**: is the selection driven (directly or through other blocks) by a given block, and by which path
+- **SAVE** keeps `core.v.bak` and checks the edited file still rebuilds; wires and connections can't be changed
+  (that needs re-routing). `_rtl.v` / `_sim.v` open in text mode (line search/edit, dependencies from
+  `assign` and `<=`), but REBUILD RBF only reads `core.v`.
+
+Command line: `python rbf2src/search.py out/core.v LUT_MASK__3 --up 3 --down 3`
+
 **3. Rebuild.** Press **REBUILD RBF**, pick the edited `core.v`, choose where to save the new RBF.
 Command line: `mistery-convert.exe --rebuild out\core.v core_mod.rbf`
 

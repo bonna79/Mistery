@@ -6,7 +6,7 @@ paths = [str(R), str(R / "netlist")]
 datas = [(str(R / "sim" / "rbf_prims.v"), "sim"), (str(R / "build" / "tables" / "p2p.txt"), "tables"),
          (str(R / "packaging" / "mistery.ico"), "."), (str(R / "packaging" / "mistery.png"), ".")]
 ICON = str(R / "packaging" / "mistery.ico")
-hidden = ["btir", "sitev", "simv", "alm"]
+hidden = ["btir", "sitev", "simv", "alm", "rtlv", "search", "search_gui"]
 gui = Analysis([str(R / "gui.py")], pathex=paths, datas=datas, hiddenimports=hidden,
                excludes=["numpy"])
 cli = Analysis([str(R / "convert.py")], pathex=paths, datas=datas, hiddenimports=hidden,

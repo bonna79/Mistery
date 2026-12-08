@@ -10,6 +10,7 @@ from tkinter import filedialog, messagebox, ttk
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import convert  # noqa: E402
+import search_gui  # noqa: E402
 from hacker_art import HackerArt  # noqa: E402
 
 TITLE = "Mistery"
@@ -141,6 +142,7 @@ class App(tk.Tk):
         self.open_btn.pack(side="left", padx=10)
         self.rb_btn = ttk.Button(bar, text="REBUILD RBF", command=self._rebuild)
         self.rb_btn.pack(side="left")
+        ttk.Button(bar, text="SEARCH / EDIT", command=self._search).pack(side="left", padx=10)
         self.prog = ttk.Progressbar(bar, mode="indeterminate", length=200, style="Scene.Horizontal.TProgressbar")
         self.prog.pack(side="right")
         self.status = ttk.Label(f, text="[*] ready. FILES = one or many rbfs (ctrl/shift-click), FOLDER = every rbf in a folder.",
@@ -221,6 +223,13 @@ class App(tk.Tk):
         self.prog.start(12)
         self.worker = threading.Thread(target=self._work, args=(rbfs, out, o), daemon=True)
         self.worker.start()
+
+    def _search(self):
+        """Open the search / edit window, on NAME.v of the output folder when there is exactly one."""
+        out = Path(self.out.get().strip()) if self.out.get().strip() else None
+        srcs = [p for p in out.glob("*.v") if not p.name.endswith(("_rtl.v", "_sim.v")) and p.name != "rbf_prims.v"] \
+            if out and out.is_dir() else []
+        search_gui.SearchWindow(self, srcs[0] if len(srcs) == 1 else None)
 
     def _rebuild(self):
         src = filedialog.askopenfilename(title="Select edited source (NAME.v, sidecar next to it)",
