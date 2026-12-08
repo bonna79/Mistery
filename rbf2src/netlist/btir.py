@@ -28,8 +28,22 @@ MODEL = "5CSEBA6U23I7"
 ROOT = Path(__file__).resolve().parents[2]
 # Frozen app (PyInstaller, rbf2src/packaging): mistral-cv.exe and its DLLs sit next to the app exe.
 FROZEN = getattr(sys, "frozen", False)
-MCV = (Path(sys.executable).parent / "mistral-cv" / "mistral-cv.exe" if FROZEN
-       else ROOT / "build-win" / "mistral-cv" / "mistral-cv.exe")
+EXE = ".exe" if sys.platform == "win32" else ""
+
+
+def _find_mcv():
+    """mistral-cv: next to the frozen app, else the first build folder that has it (build-win, build, build-mac...)."""
+    if FROZEN:
+        return Path(sys.executable).parent / "mistral-cv" / f"mistral-cv{EXE}"
+    names = ("mistral-cv.exe", "mistral-cv") if EXE else ("mistral-cv", "mistral-cv.exe")
+    for d in ["build-win", "build", "build-mac", "build-linux"] + sorted(p.name for p in ROOT.glob("build*")):
+        for n in names:
+            if (ROOT / d / "mistral-cv" / n).is_file():
+                return ROOT / d / "mistral-cv" / n
+    return ROOT / "build-win" / "mistral-cv" / f"mistral-cv{EXE}"
+
+
+MCV = _find_mcv()
 # Bundled read-only resources (sim/rbf_prims.v, tables/p2p.txt) in the frozen app, else the source tree.
 RES = Path(getattr(sys, "_MEIPASS", "")) if FROZEN else Path(__file__).resolve().parents[1]
 
