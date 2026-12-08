@@ -1,11 +1,12 @@
 # Builds Mistery for Linux, macOS (Apple Silicon) and Windows and publishes a GitHub release.
-# Runs when a tag v* is pushed (git tag v1.2 && git push origin v1.2), or by hand from the Actions tab
-# (then it only builds, and the packages are under the run's Artifacts).
+# Runs when a release is published on GitHub (Releases > Draft a new release > tag v1.2 > Publish): the
+# packages are added to that release. Can also be run by hand from the Actions tab (then it only builds,
+# and the packages are under the run's Artifacts).
 name: release
 
 on:
-  push:
-    tags: ["v*"]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -86,6 +87,4 @@ jobs:
         run: python3 rbf2src/packaging/make_source_dist.py && mv rbf2src/release/Mistery-src-*.zip dist/
       - uses: softprops/action-gh-release@v2
         with:
-          name: Mistery ${{ github.ref_name }}
-          body_path: .github/RELEASE_NOTES.md
           files: dist/*
