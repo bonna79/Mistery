@@ -138,6 +138,8 @@ mistral_embed(global.bin cv-global.o global_bin)
 
 
 add_library(mistral ${mistral_SOURCES})
+find_package(LibLZMA REQUIRED)
+target_link_libraries(mistral PUBLIC LibLZMA::LibLZMA)
 add_dependencies(mistral tools)
 add_dependencies(mistral generator)
 target_include_directories(mistral PUBLIC ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_BINARY_DIR}/../tools ${CMAKE_CURRENT_SOURCE_DIR} /toto)
