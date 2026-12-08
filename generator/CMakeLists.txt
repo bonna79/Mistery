@@ -28,4 +28,5 @@ add_dependencies(generator tools)
 
 target_include_directories(generator PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../libmistral ${CMAKE_CURRENT_BINARY_DIR}/../tools)
 
-target_link_libraries(generator PUBLIC lzma)
+find_package(LibLZMA REQUIRED)
+target_link_libraries(generator PUBLIC LibLZMA::LibLZMA)
