@@ -416,25 +416,24 @@ class SearchWindow(tk.Toplevel):
         t.configure(state="normal")
         t.delete("1.0", "end")
         if not r:
-            t.insert("end", "select a LUT_MASK__n hit (or an ALM element LAB_x_y#bN) to see its logic.", "d")
+            t.insert("end", search.T("pick"), "d")
         else:
             t.insert("end", f"ALM {r.get('alm', '')}  hex ", "h")
             t.insert("end", f"{r.get('hex', '')}\n", "x")
-            t.insert("end", f"modo  TMODE={r.get('tmode', '')}  BMODE={r.get('bmode', '')}"
-                            + ("  (sommatore)" if r.get("arith") else "") + "\n", "d")
+            t.insert("end", f"{search.T('mode')}  TMODE={r.get('tmode', '')}  BMODE={r.get('bmode', '')}"
+                            + (f"  ({search.T('adder')})" if r.get("arith") else "") + "\n", "d")
             if "note" in r:
                 t.insert("end", r["note"] + "\n", "x")
             for o in r.get("outputs", []):
-                t.insert("end", f"\nuscita {o['name']}\n", "h")
+                t.insert("end", f"\n{search.T('output')} {o['name']}\n", "h")
                 t.insert("end", f"  = {o['expr']}\n", "x")
                 t.insert("end", f"  {o['text']}\n")
             if r.get("inputs"):
-                t.insert("end", "\ningressi\n", "h")
+                t.insert("end", f"\n{search.T('inputs')}\n", "h")
                 for pin, w in r["inputs"].items():
                     d = self.doc.driver.get(w) if self.doc.kind == "site" else None
-                    t.insert("end", f"  {pin:<3} <- {w}" + (f"  (da {d[2]})" if d else "") + "\n")
-            t.insert("end", "\nPin non collegati valgono 1, come nel modello di simulazione. "
-                            "Le funzioni sono quelle delle uscite combinatorie, prima dei flip-flop.", "d")
+                    t.insert("end", f"  {pin:<3} <- {w}" + (f"  ({search.T('from')} {d[2]})" if d else "") + "\n")
+            t.insert("end", "\n" + search.T("foot"), "d")
         t.configure(state="disabled")
 
     def _set_elem(self, e):

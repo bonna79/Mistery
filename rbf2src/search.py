@@ -393,7 +393,61 @@ class SiteNetlist:
 
 # ============================================================================ LUT_MASK -> readable logic
 
-PIN_NAMES = {"TF": "TF (feedback FF alto)", "BF": "BF (feedback FF basso)"}
+def _lang():
+    """'it' or 'en' for the plain-language texts: MISTERY_LANG, else the system language."""
+    import locale, os, subprocess
+    v = os.environ.get("MISTERY_LANG") or os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") \
+        or os.environ.get("LANG") or ""
+    if not v and sys.platform == "darwin":       # apps started from Finder get no LANG
+        try:
+            v = subprocess.run(["defaults", "read", "-g", "AppleLanguages"], capture_output=True, text=True,
+                               timeout=2).stdout.replace("(", "").strip().strip('"')
+        except Exception:
+            v = ""
+    if not v:
+        try:
+            v = locale.getlocale()[0] or ""
+        except Exception:
+            v = ""
+    return "it" if v.lower().startswith("it") else "en"
+
+
+LANG = _lang()
+TXT = {
+    "it": {"const": "sempre {v} (costante)", "copy": "copia di {a}", "not": "NOT {a} (invertitore)",
+           "and": "AND di {l}", "only_true": "vera solo quando {c}", "or": "OR di {l}", "nand": "NAND di {l}",
+           "only_false": "falsa solo quando {c}", "xor": "XOR di {l} (parità)", "xnor": "XNOR di {l} (uguaglianza)",
+           "mux": "multiplexer: se {s}=1 allora {a}, altrimenti {b}", "func": "funzione di {n} ingressi, vera in {k} casi su {t}",
+           "constant": "costante {v}", "top": "alta", "bottom": "bassa", "op_u": "operando u", "op_v": "operando v",
+           "sum": "somma", "adder": "sommatore",
+           "adder_text": "sommatore: somma = u XOR v XOR riporto, riporto verso l'ALM successiva",
+           "ram": "MLAB usata come RAM: LUT_MASK è il contenuto della memoria, non una funzione logica",
+           "nothex": "valore non esadecimale", "tf": "TF (feedback FF alto)", "bf": "BF (feedback FF basso)",
+           "mode": "modo", "output": "uscita", "inputs": "ingressi", "from": "da",
+           "foot": "Pin non collegati valgono 1, come nel modello di simulazione. Le funzioni sono quelle delle "
+                   "uscite combinatorie, prima dei flip-flop.",
+           "pick": "seleziona un risultato LUT_MASK__n (o un elemento ALM LAB_x_y#bN) per vederne la logica."},
+    "en": {"const": "always {v} (constant)", "copy": "copy of {a}", "not": "NOT {a} (inverter)",
+           "and": "AND of {l}", "only_true": "true only when {c}", "or": "OR of {l}", "nand": "NAND of {l}",
+           "only_false": "false only when {c}", "xor": "XOR of {l} (parity)", "xnor": "XNOR of {l} (equality)",
+           "mux": "multiplexer: if {s}=1 then {a}, else {b}", "func": "function of {n} inputs, true in {k} of {t} cases",
+           "constant": "constant {v}", "top": "top", "bottom": "bottom", "op_u": "operand u", "op_v": "operand v",
+           "sum": "sum", "adder": "adder",
+           "adder_text": "adder: sum = u XOR v XOR carry, carry out to the next ALM",
+           "ram": "MLAB used as RAM: LUT_MASK is the memory content, not a logic function",
+           "nothex": "not a hex value", "tf": "TF (top FF feedback)", "bf": "BF (bottom FF feedback)",
+           "mode": "mode", "output": "output", "inputs": "inputs", "from": "from",
+           "foot": "Unconnected pins read 1, as in the simulation model. These are the combinational outputs, "
+                   "before the flip-flops.",
+           "pick": "select a LUT_MASK__n hit (or an ALM element LAB_x_y#bN) to see its logic."},
+}
+
+
+def T(key, **kw):
+    return TXT[LANG][key].format(**kw)
+
+
+PIN_NAMES = {"TF": "tf", "BF": "bf"}
 
 
 def tt_info(tt, names):
@@ -403,35 +457,35 @@ def tt_info(tt, names):
     full = (1 << size) - 1
     ones = bin(tt & full).count("1")
     if tt & full == 0:
-        return "sempre 0 (costante)"
+        return T("const", v=0)
     if tt & full == full:
-        return "sempre 1 (costante)"
+        return T("const", v=1)
     if n == 1:
-        return f"copia di {names[0]}" if tt & full == 0b10 else f"NOT {names[0]} (invertitore)"
+        return T("copy", a=names[0]) if tt & full == 0b10 else T("not", a=names[0])
     if ones == 1:
         j = (tt & full).bit_length() - 1
         if j == size - 1:
-            return "AND di " + ", ".join(names)
-        return "vera solo quando " + ", ".join(f"{x}={j >> i & 1}" for i, x in enumerate(names))
+            return T("and", l=", ".join(names))
+        return T("only_true", c=", ".join(f"{x}={j >> i & 1}" for i, x in enumerate(names)))
     if ones == size - 1:
         j = ((~tt) & full).bit_length() - 1
         if j == 0:
-            return "OR di " + ", ".join(names)
+            return T("or", l=", ".join(names))
         if j == size - 1:
-            return "NAND di " + ", ".join(names)
-        return "falsa solo quando " + ", ".join(f"{x}={j >> i & 1}" for i, x in enumerate(names))
+            return T("nand", l=", ".join(names))
+        return T("only_false", c=", ".join(f"{x}={j >> i & 1}" for i, x in enumerate(names)))
     par = sum(1 << j for j in range(size) if bin(j).count("1") % 2)
     if tt & full == par:
-        return "XOR di " + ", ".join(names) + " (parità)"
+        return T("xor", l=", ".join(names))
     if tt & full == full ^ par:
-        return "XNOR di " + ", ".join(names) + " (uguaglianza)"
+        return T("xnor", l=", ".join(names))
     if n == 3:   # 2:1 multiplexer: s ? a : b
         for si in range(3):
             o = [i for i in range(3) if i != si]
             for ai, bi in (o, o[::-1]):
                 if all(((tt >> j) & 1) == ((j >> ai) & 1 if (j >> si) & 1 else (j >> bi) & 1) for j in range(8)):
-                    return f"multiplexer: se {names[si]}=1 allora {names[ai]}, altrimenti {names[bi]}"
-    return f"funzione di {n} ingressi, vera in {ones} casi su {size}"
+                    return T("mux", s=names[si], a=names[ai], b=names[bi])
+    return T("func", n=n, k=ones, t=size)
 
 
 def _reduce(f, names):
@@ -461,12 +515,12 @@ def alm_logic(inst, a):
     tm, bm = p.get(f"TMODE__{a}", "D_E"), p.get(f"BMODE__{a}", "C_E")
     res = {"alm": a, "hex": raw, "tmode": tm, "bmode": bm, "outputs": [], "inputs": {}}
     if tm == "RAM":
-        res["note"] = "MLAB usata come RAM: LUT_MASK è il contenuto della memoria, non una funzione logica"
+        res["note"] = T("ram")
         return res
     try:
         m = almm.lab_mask(int(raw.replace(".", ""), 16), inst.type)
     except ValueError:
-        res["note"] = "valore non esadecimale"
+        res["note"] = T("nothex")
         return res
     wires = {port: w for port, w in inst.ports}
     arith = p.get(f"ARITH_SEL__{a}", "LUT") == "ADDER"
@@ -475,22 +529,25 @@ def alm_logic(inst, a):
         cand = ["A", "B", "C", "D", "E0", "F0", "E1", "F1", "TF", "BF"]   # unused ones are dropped by _reduce
         free = [x for x in cand if x in ("TF", "BF") or f"{x}_b{a}" in wires]
         const = {x: 1 for x in cand if x not in free}
-        label = "alta (comb0)" if half == 0 else "bassa (comb1)"
+        short = T("top") if half == 0 else T("bottom")
+        label = f"{short} (comb{half})"
         if arith:
-            for k, nm in ((0, "operando u"), (1, "operando v")):
+            for k, nm in ((0, T("op_u")), (1, T("op_v"))):
                 f = lambda v, k=k: almm.adder_inputs(m, tm, bm, half, {**const, **v})[k]
                 tt, names = _reduce(f, free)
-                res["outputs"].append({"name": f"{label} {nm}", "expr": sop(tt, names) if names else str(tt & 1),
-                                       "text": tt_info(tt, names) if names else f"costante {tt & 1}"})
-            res["outputs"].append({"name": f"{label} somma", "expr": "u ^ v ^ carry_in",
-                                   "text": "sommatore: somma = u XOR v XOR riporto, riporto verso l'ALM successiva"})
+                res["outputs"].append({"name": f"{label} {nm}", "short": short, "sum": False,
+                                       "expr": sop(tt, names) if names else str(tt & 1),
+                                       "text": tt_info(tt, names) if names else T("constant", v=tt & 1)})
+            res["outputs"].append({"name": f"{label} {T('sum')}", "short": short, "sum": True,
+                                   "expr": "u ^ v ^ carry_in", "text": T("adder_text")})
         else:
             f = lambda v: almm.comb(m, tm, bm, half, {**const, **v})
             tt, names = _reduce(f, free)
-            res["outputs"].append({"name": label, "expr": sop(tt, names) if names else str(tt & 1),
-                                   "text": tt_info(tt, names) if names else f"costante {tt & 1}"})
+            res["outputs"].append({"name": label, "short": short, "sum": False,
+                                   "expr": sop(tt, names) if names else str(tt & 1),
+                                   "text": tt_info(tt, names) if names else T("constant", v=tt & 1)})
         for x in names if not arith else free:
-            res["inputs"][x] = wires.get(f"{x}_b{a}", PIN_NAMES.get(x, ""))
+            res["inputs"][x] = wires.get(f"{x}_b{a}", T(PIN_NAMES[x]) if x in PIN_NAMES else "")
     return res
 
 
@@ -500,8 +557,9 @@ def logic_short(res):
         return ""
     if "note" in res:
         return res["note"].split(":")[0]
-    return "  |  ".join(f"{o['name'].split()[0]}: {o['expr']}" for o in res["outputs"] if "somma" not in o["name"]) \
-        if not res.get("arith") else "sommatore"
+    if res.get("arith"):
+        return T("adder")
+    return "  |  ".join(f"{o['short']}: {o['expr']}" for o in res["outputs"] if not o["sum"])
 
 
 # ============================================================================ any text file (_rtl.v, _sim.v, ...)
