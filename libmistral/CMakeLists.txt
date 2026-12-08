@@ -20,6 +20,50 @@ set(DATA ${CMAKE_CURRENT_SOURCE_DIR}/../data)
 
 find_package(PythonInterp 3.5 REQUIRED)
 
+# Embedding a binary blob as _binary_<name>_bin_start/_end. GNU ld does it with "ld -r -b binary"; Apple's
+# ld has no such mode, so there (or with -DMISTRAL_INCBIN=ON) an assembler file with .incbin is used instead.
+if(APPLE)
+  set(MISTRAL_INCBIN_DEFAULT ON)
+else()
+  set(MISTRAL_INCBIN_DEFAULT OFF)
+endif()
+option(MISTRAL_INCBIN "Embed binary data with .incbin instead of ld -r -b binary" ${MISTRAL_INCBIN_DEFAULT})
+if(MISTRAL_INCBIN)
+  enable_language(ASM)
+endif()
+
+function(mistral_embed bin obj sym)
+  if(MISTRAL_INCBIN)
+    set(asm ${CMAKE_CURRENT_BINARY_DIR}/${obj}.S)
+    file(WRITE ${asm} "#ifdef __APPLE__
+#define SYM(x) _##x
+  .section __TEXT,__const
+#else
+#define SYM(x) x
+  .section .note.GNU-stack,\"\",@progbits
+  .section .rodata
+#endif
+  .globl SYM(_binary_${sym}_start)
+  .globl SYM(_binary_${sym}_end)
+  .p2align 4
+SYM(_binary_${sym}_start):
+  .incbin \"${CMAKE_CURRENT_BINARY_DIR}/${bin}\"
+SYM(_binary_${sym}_end):
+  .byte 0
+")
+    set_source_files_properties(${asm} PROPERTIES OBJECT_DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/${bin})
+    set(mistral_SOURCES ${mistral_SOURCES} ${asm} PARENT_SCOPE)
+  else()
+    add_custom_command(
+       OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${obj}
+       WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+       COMMAND ld -r -b binary -o ${obj} ${bin}
+       DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/${bin}
+    )
+    set(mistral_SOURCES ${mistral_SOURCES} ${CMAKE_CURRENT_BINARY_DIR}/${obj} PARENT_SCOPE)
+  endif()
+endfunction()
+
 # Block muxes data
 
 add_custom_command(
@@ -77,14 +121,7 @@ foreach(die e50f gx25f gt75f gt150f gt300f sx50f sx120f)
     )
   endif()
 
-    add_custom_command(
-       OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/cvd-${die}-r.o
-       WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-       COMMAND ld -r -b binary -o cvd-${die}-r.o ${die}-r.bin
-       DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/${die}-r.bin
-    )
-
-    list(APPEND mistral_SOURCES ${CMAKE_CURRENT_BINARY_DIR}/cvd-${die}-r.o)
+    mistral_embed(${die}-r.bin cvd-${die}-r.o ${die}_r_bin)
 
 endforeach()
 
@@ -97,14 +134,7 @@ add_custom_command(
    DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/../generator/generator ${DATA}/driver-models.txt.xz
 )
 
-add_custom_command(
-   OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/cv-global.o
-   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-   COMMAND ld -r -b binary -o cv-global.o global.bin
-   DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/global.bin
-)
-
-list(APPEND mistral_SOURCES ${CMAKE_CURRENT_BINARY_DIR}/cv-global.o)
+mistral_embed(global.bin cv-global.o global_bin)
 
 
 add_library(mistral ${mistral_SOURCES})
