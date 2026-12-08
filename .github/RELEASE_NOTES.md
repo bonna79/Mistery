@@ -19,3 +19,4 @@
 | `Mistery-windows-x64-v1.2.zip` | Windows 10/11 x64. Unzip, run `Mistery.exe` |
 | `Mistery-linux-x86_64-v1.2.tar.gz` | Linux x86_64 (glibc 2.35+, e.g. Ubuntu 22.04+). Extract, run `./Mistery` |
 | `Mistery-src-v1.2.zip` | Source, see `INSTALL.txt` |
+| `Mistery-manual-EN.pdf` / `Mistery-manual-IT.pdf` | User manual, English / Italian |

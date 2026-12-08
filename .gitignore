@@ -31,3 +31,4 @@ rbf2src/dist
 rbf2src/release
 build-slim/
 build-slim.log
+docs/manual/manual-*.html

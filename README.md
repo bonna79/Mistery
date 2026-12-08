@@ -45,6 +45,8 @@ that writes the bitstream back.
 
 ## `> download`
 
+Manual (PDF): [English](docs/manual/Mistery-manual-EN.pdf) · [Italiano](docs/manual/Mistery-manual-IT.pdf)
+
 Grab **Mistery v1.1** from the [Releases](../../releases) page, unzip anywhere.
 
 1. Run `Mistery.exe`. That's it.

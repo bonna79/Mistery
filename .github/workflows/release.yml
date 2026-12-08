@@ -89,7 +89,7 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Source package
-        run: python3 rbf2src/packaging/make_source_dist.py && mv rbf2src/release/Mistery-src-*.zip dist/
+        run: python3 rbf2src/packaging/make_source_dist.py && mv rbf2src/release/Mistery-src-*.zip dist/ && cp docs/manual/Mistery-manual-*.pdf dist/
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
