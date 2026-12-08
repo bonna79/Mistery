@@ -14,7 +14,7 @@ import search_gui  # noqa: E402
 from hacker_art import HackerArt  # noqa: E402
 
 TITLE = "Mistery"
-VERSION = "v1.1"
+VERSION = "v1.2"
 
 # scene palette
 BG, PANEL, EDGE = "#030603", "#07100a", "#1d4d1d"
@@ -194,7 +194,10 @@ class App(tk.Tk):
     def _open_out(self):
         p = self.out.get()
         if p and Path(p).is_dir():
-            os.startfile(p) if sys.platform == "win32" else subprocess.Popen(["xdg-open", p])
+            if sys.platform == "win32":
+                os.startfile(p)
+            else:   # macOS Finder / Linux file manager
+                subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", p])
 
     def _write(self, line):
         tag = "ok" if "byte-identical" in line or line.startswith("Done") else \
